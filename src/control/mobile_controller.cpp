@@ -17,6 +17,7 @@
 #include <config.h>
 #include "control/mobile_controller.hpp"
 
+#include <cmath>
 #include <string>
 
 #include <SDL3/SDL.h>
@@ -324,4 +325,27 @@ MobileController::activate_widget_at_pos(float x, float y)
   right.set_left(right.get_left() + right.get_width() * 7.f / 12.f);
   if (right.contains(pos))
     m_input.set(CONTROL_INT(RIGHT), true);
+
+  // The four zones above leave a dead cross in the middle of the pad: a
+  // finger on the centre of the drawn direction circle is inside
+  // m_rect_directions but in no zone, so no direction registers. Fill the
+  // gap with the dominant axis from the pad centre.
+  if (m_rect_directions.contains(pos))
+  {
+    Vector d = pos - m_rect_directions.get_middle();
+    if (std::fabs(d.x) >= std::fabs(d.y))
+    {
+      if (d.x < 0)
+        m_input.set(CONTROL_INT(LEFT), true);
+      else
+        m_input.set(CONTROL_INT(RIGHT), true);
+    }
+    else
+    {
+      if (d.y < 0)
+        m_input.set(CONTROL_INT(UP), true);
+      else
+        m_input.set(CONTROL_INT(DOWN), true);
+    }
+  }
 }

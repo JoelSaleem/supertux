@@ -191,6 +191,8 @@ OptionsMenu::refresh()
 
       add_toggle(-1, _("Only Haptic Feedback for D-Pad"), &g_config->touch_just_directional)
         .set_help(_("Only enable haptic feedback for the D-Pad"));
+
+      add_mobile_control_scales();
 #endif
 
       add_submenu(_("Setup Keyboard"), MenuStorage::KEYBOARD_MENU)
@@ -654,9 +656,16 @@ OptionsMenu::add_mobile_control_scales()
   for (unsigned i = 50; i <= 300; i += 25)
   {
     m_mobile_control_scales.list.push_back(std::to_string(i) + "%");
-    if (i == static_cast<unsigned>(g_config->m_mobile_controls_scale * 100))
-      m_mobile_control_scales.next = (i - 50) / 25;
   }
+
+  // The default scale (1.3x) is not one of the 25%-step entries, so select
+  // the nearest entry instead of leaving the selection on the first one.
+  int current = static_cast<int>(g_config->m_mobile_controls_scale * 100.0f + 0.5f);
+  m_mobile_control_scales.next = (current - 50 + 12) / 25;
+  if (m_mobile_control_scales.next < 0)
+    m_mobile_control_scales.next = 0;
+  if (m_mobile_control_scales.next >= static_cast<int>(m_mobile_control_scales.list.size()))
+    m_mobile_control_scales.next = static_cast<int>(m_mobile_control_scales.list.size()) - 1;
 
   add_string_select(MNID_MOBILE_CONTROLS_SCALE, _("On-screen controls scale"), &m_mobile_control_scales.next, m_mobile_control_scales.list);
 }
