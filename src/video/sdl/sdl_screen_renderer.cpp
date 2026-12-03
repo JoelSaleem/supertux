@@ -19,12 +19,31 @@
 
 #include <SDL3/SDL_render.h>
 
+#include <algorithm>
+#include <sstream>
+
 #include "math/rect.hpp"
 #include "supertux/gameconfig.hpp"
 #include "supertux/globals.hpp"
 #include "util/log.hpp"
 #include "video/sdl/sdl_painter.hpp"
+#include "video/sdl/sdl_texture.hpp"
 #include "video/sdl/sdl_video_system.hpp"
+
+namespace {
+// Fraction of the window resolution the scene is rendered at. On Android
+// (weak GPUs, and software GLES in emulators) rendering at full window
+// resolution is fill-rate bound; rendering the scene into a smaller target
+// and upscaling on present trades sharpness for frame rate. Measured on
+// the emulator in "Welcome to Antarctica": 1.0x averaged ~25 fps,
+// 0.5x ~33 fps, 0.33x ~43 fps, 0.25x ~48 fps. Tuned against emulator
+// frame rates only; not validated on real hardware.
+#ifdef __ANDROID__
+constexpr float kRenderScale = 0.25f;
+#else
+constexpr float kRenderScale = 1.0f;
+#endif
+}
 
 SDLScreenRenderer::SDLScreenRenderer(SDLVideoSystem& video_system, SDL_Renderer* renderer) :
   m_video_system(video_system),
@@ -68,16 +87,78 @@ SDLScreenRenderer::start_draw()
   const Rect& viewport = m_video_system.get_viewport().get_rect();
   const Vector& scale = m_video_system.get_viewport().get_scale();
 
-  SDL_Rect sdl_viewport = viewport.to_sdl();
+  SDL_Texture* target = nullptr;
+  if (kRenderScale < 1.0f)
+  {
+    int out_w = 0;
+    int out_h = 0;
+    if (SDL_GetCurrentRenderOutputSize(m_renderer, &out_w, &out_h) &&
+        out_w > 0 && out_h > 0)
+    {
+      m_output_size = Size(out_w, out_h);
+      const Size target_size(std::max(1, static_cast<int>(out_w * kRenderScale)),
+                             std::max(1, static_cast<int>(out_h * kRenderScale)));
+      if (!m_render_target || m_render_target_size != target_size)
+      {
+        SDL_Texture* sdl_texture = SDL_CreateTexture(m_renderer,
+                                                     SDL_PIXELFORMAT_RGBA8888,
+                                                     SDL_TEXTUREACCESS_TARGET,
+                                                     target_size.width,
+                                                     target_size.height);
+        if (!sdl_texture)
+        {
+          std::stringstream msg;
+          msg << "Couldn't create render target texture: " << SDL_GetError();
+          SDL_ClearError();
+          throw std::runtime_error(msg.str());
+        }
+        SDL_SetTextureScaleMode(sdl_texture, SDL_SCALEMODE_LINEAR);
+        m_render_target = TexturePtr(new SDLTexture(sdl_texture,
+                                                    target_size.width,
+                                                    target_size.height,
+                                                    Sampler()));
+        m_render_target_size = target_size;
+      }
+      target = static_cast<SDLTexture*>(m_render_target.get())->get_texture();
+    }
+  }
 
-  // SetViewport() works in scaled screen coordinates, so we have to
-  // reset it to 1.0, 1.0 to get meaningful results
-  SDL_SetRenderScale(m_renderer, 1.0f, 1.0f);
-  SDL_SetRenderViewport(m_renderer, &sdl_viewport);
-  SDL_SetRenderScale(m_renderer, scale.x, scale.y);
+  if (target)
+  {
+    SDL_SetRenderTarget(m_renderer, target);
+    // Clear the whole target first: outside the viewport the texture would
+    // otherwise keep stale pixels from previous frames.
+    SDL_SetRenderViewport(m_renderer, nullptr);
+    SDL_SetRenderScale(m_renderer, 1.0f, 1.0f);
+    SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
+    SDL_RenderClear(m_renderer);
 
-  SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
-  SDL_RenderClear(m_renderer);
+    // The viewport rect is in pre-scale coordinates: SDL multiplies it by
+    // the render scale to get the pixel viewport. Keep it in logical
+    // coordinates (divide by the unscaled viewport scale) so the pixel
+    // viewport covers the whole render target; scaling the rect itself
+    // down would clip the scene to kRenderScale of the target.
+    SDL_Rect sdl_viewport = viewport.to_sdl();
+    sdl_viewport.x = static_cast<int>(sdl_viewport.x / scale.x);
+    sdl_viewport.y = static_cast<int>(sdl_viewport.y / scale.y);
+    sdl_viewport.w = static_cast<int>(sdl_viewport.w / scale.x);
+    sdl_viewport.h = static_cast<int>(sdl_viewport.h / scale.y);
+    SDL_SetRenderViewport(m_renderer, &sdl_viewport);
+    SDL_SetRenderScale(m_renderer, scale.x * kRenderScale, scale.y * kRenderScale);
+  }
+  else
+  {
+    SDL_Rect sdl_viewport = viewport.to_sdl();
+
+    // SetViewport() works in scaled screen coordinates, so we have to
+    // reset it to 1.0, 1.0 to get meaningful results
+    SDL_SetRenderScale(m_renderer, 1.0f, 1.0f);
+    SDL_SetRenderViewport(m_renderer, &sdl_viewport);
+    SDL_SetRenderScale(m_renderer, scale.x, scale.y);
+
+    SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
+    SDL_RenderClear(m_renderer);
+  }
 }
 
 void
@@ -100,5 +181,16 @@ SDLScreenRenderer::get_logical_size() const
 void
 SDLScreenRenderer::flip()
 {
+  if (m_render_target)
+  {
+    SDL_Texture* target = static_cast<SDLTexture*>(m_render_target.get())->get_texture();
+    SDL_SetRenderTarget(m_renderer, nullptr);
+    SDL_SetRenderViewport(m_renderer, nullptr);
+    SDL_SetRenderScale(m_renderer, 1.0f, 1.0f);
+    const SDL_FRect dstrect{0.0f, 0.0f,
+                            static_cast<float>(m_output_size.width),
+                            static_cast<float>(m_output_size.height)};
+    SDL_RenderTexture(m_renderer, target, nullptr, &dstrect);
+  }
   SDL_RenderPresent(m_renderer);
 }

@@ -22,6 +22,7 @@
 #include "math/size.hpp"
 #include "video/renderer.hpp"
 #include "video/sdl/sdl_painter.hpp"
+#include "video/texture_ptr.hpp"
 
 class SDLVideoSystem;
 
@@ -48,6 +49,9 @@ private:
   SDLVideoSystem& m_video_system;
   SDL_Renderer* m_renderer;
   SDLPainter m_painter;
+  TexturePtr m_render_target;
+  Size m_render_target_size;
+  Size m_output_size;
 
 private:
   SDLScreenRenderer(const SDLScreenRenderer&) = delete;
