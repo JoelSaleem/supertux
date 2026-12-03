@@ -126,6 +126,9 @@ OptionsMenu::refresh()
 #endif
 
       add_magnification();
+#ifdef __ANDROID__
+      add_render_scale();
+#endif
       add_vsync();
 
       add_toggle(MNID_FRAME_PREDICTION, _("Frame prediction"), &g_config->frame_prediction)
@@ -353,6 +356,35 @@ OptionsMenu::add_magnification()
 
   add_string_select(MNID_MAGNIFICATION, _("Magnification"), &m_magnifications.next, m_magnifications.list)
     .set_help(_("Change the magnification of the game area"));
+}
+
+void
+OptionsMenu::add_render_scale()
+{
+  m_render_scales.list = { "25%", "33%", "50%", "75%", "100%" };
+
+  // Select the entry nearest to the configured scale.
+  int current = static_cast<int>(g_config->render_scale * 100.0f + 0.5f);
+  int best = 0;
+  int best_diff = current - 25;
+  if (best_diff < 0)
+    best_diff = -best_diff;
+  const int entries[] = { 25, 33, 50, 75, 100 };
+  for (size_t i = 1; i < sizeof(entries) / sizeof(entries[0]); ++i)
+  {
+    int diff = current - entries[i];
+    if (diff < 0)
+      diff = -diff;
+    if (diff < best_diff)
+    {
+      best_diff = diff;
+      best = static_cast<int>(i);
+    }
+  }
+  m_render_scales.next = best;
+
+  add_string_select(MNID_RENDER_SCALE, _("Render Scale"), &m_render_scales.next, m_render_scales.list)
+    .set_help(_("Render the scene at a lower resolution and upscale it. Lower values run faster on weak GPUs but look softer. Takes effect immediately."));
 }
 
 void
@@ -717,6 +749,16 @@ OptionsMenu::menu_action(MenuItem& item)
       VideoSystem::current()->apply_config();
       ScreenManager::current()->on_window_resize();
       MenuManager::instance().on_window_resize();
+      break;
+
+    case MNID_RENDER_SCALE:
+      if (sscanf(m_render_scales.list[m_render_scales.next].c_str(), "%f", &g_config->render_scale) == 1)
+      {
+        g_config->render_scale /= 100.0f;
+      }
+      // No apply_config needed: the SDL renderer reads
+      // g_config->render_scale every frame and recreates its render
+      // target when the size changes.
       break;
 
     case MNID_WINDOW_RESIZABLE:

@@ -30,20 +30,14 @@
 #include "video/sdl/sdl_texture.hpp"
 #include "video/sdl/sdl_video_system.hpp"
 
-namespace {
-// Fraction of the window resolution the scene is rendered at. On Android
-// (weak GPUs, and software GLES in emulators) rendering at full window
-// resolution is fill-rate bound; rendering the scene into a smaller target
-// and upscaling on present trades sharpness for frame rate. Measured on
-// the emulator in "Welcome to Antarctica": 1.0x averaged ~25 fps,
-// 0.5x ~33 fps, 0.33x ~43 fps, 0.25x ~48 fps. Tuned against emulator
-// frame rates only; not validated on real hardware.
-#ifdef __ANDROID__
-constexpr float kRenderScale = 0.25f;
-#else
-constexpr float kRenderScale = 1.0f;
-#endif
-}
+// The scene render scale comes from g_config->render_scale (Video options
+// menu, Android default 0.25). On Android (weak GPUs, and software GLES
+// in emulators) rendering at full window resolution is fill-rate bound;
+// rendering into a smaller target and upscaling on present trades
+// sharpness for frame rate. Measured on the emulator in
+// "Welcome to Antarctica": 1.0x averaged ~25 fps, 0.5x ~33 fps,
+// 0.33x ~43 fps, 0.25x ~48 fps. Tuned against emulator frame rates
+// only; not validated on real hardware.
 
 SDLScreenRenderer::SDLScreenRenderer(SDLVideoSystem& video_system, SDL_Renderer* renderer) :
   m_video_system(video_system),
@@ -87,8 +81,13 @@ SDLScreenRenderer::start_draw()
   const Rect& viewport = m_video_system.get_viewport().get_rect();
   const Vector& scale = m_video_system.get_viewport().get_scale();
 
+  // Read live so the Video menu option takes effect without a restart.
+  // Clamp defensively: a zero or out-of-range value in the config file
+  // must never produce a zero-sized or oversized render target.
+  const float render_scale = std::clamp(g_config->render_scale, 0.1f, 1.0f);
+
   SDL_Texture* target = nullptr;
-  if (kRenderScale < 1.0f)
+  if (render_scale < 1.0f)
   {
     int out_w = 0;
     int out_h = 0;
@@ -96,8 +95,8 @@ SDLScreenRenderer::start_draw()
         out_w > 0 && out_h > 0)
     {
       m_output_size = Size(out_w, out_h);
-      const Size target_size(std::max(1, static_cast<int>(out_w * kRenderScale)),
-                             std::max(1, static_cast<int>(out_h * kRenderScale)));
+      const Size target_size(std::max(1, static_cast<int>(out_w * render_scale)),
+                             std::max(1, static_cast<int>(out_h * render_scale)));
       if (!m_render_target || m_render_target_size != target_size)
       {
         SDL_Texture* sdl_texture = SDL_CreateTexture(m_renderer,
@@ -137,14 +136,14 @@ SDLScreenRenderer::start_draw()
     // the render scale to get the pixel viewport. Keep it in logical
     // coordinates (divide by the unscaled viewport scale) so the pixel
     // viewport covers the whole render target; scaling the rect itself
-    // down would clip the scene to kRenderScale of the target.
+    // down would clip the scene to the render-scale fraction of the target.
     SDL_Rect sdl_viewport = viewport.to_sdl();
     sdl_viewport.x = static_cast<int>(sdl_viewport.x / scale.x);
     sdl_viewport.y = static_cast<int>(sdl_viewport.y / scale.y);
     sdl_viewport.w = static_cast<int>(sdl_viewport.w / scale.x);
     sdl_viewport.h = static_cast<int>(sdl_viewport.h / scale.y);
     SDL_SetRenderViewport(m_renderer, &sdl_viewport);
-    SDL_SetRenderScale(m_renderer, scale.x * kRenderScale, scale.y * kRenderScale);
+    SDL_SetRenderScale(m_renderer, scale.x * render_scale, scale.y * render_scale);
   }
   else
   {

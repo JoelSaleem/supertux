@@ -47,6 +47,7 @@ private:
   void insert_label(const std::string& text);
 
   void add_magnification();
+  void add_render_scale();
   void add_aspect_ratio();
   void add_window_resolutions();
   void add_resolutions();
@@ -65,6 +66,7 @@ private:
     MNID_FULLSCREEN_RESOLUTION,
     MNID_FIT_WINDOW,
     MNID_MAGNIFICATION,
+    MNID_RENDER_SCALE,
     MNID_ASPECTRATIO,
     MNID_VSYNC,
     MNID_FRAME_PREDICTION,
@@ -112,6 +114,7 @@ private:
   const bool m_complete;
 
   StringOption m_magnifications;
+  StringOption m_render_scales;
   StringOption m_aspect_ratios;
   StringOption m_window_resolutions;
   StringOption m_resolutions;

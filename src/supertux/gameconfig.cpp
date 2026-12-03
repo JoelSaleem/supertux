@@ -52,6 +52,11 @@ Config::Config() :
 #endif
   magnification(0.0f),
 #ifdef __ANDROID__
+  render_scale(0.25f),
+#else
+  render_scale(1.0f),
+#endif
+#ifdef __ANDROID__
   use_fullscreen(true),
 #else
   use_fullscreen(false),
@@ -346,6 +351,7 @@ Config::load()
     }
 
     config_video_mapping->get("magnification", magnification);
+    config_video_mapping->get("render_scale", render_scale);
     config_video_mapping->get("fancy_gfx", fancy_gfx);
     config_video_mapping->get("max_viewport", max_viewport);
 
@@ -545,6 +551,7 @@ Config::save()
 #endif
 
   writer.write("magnification", magnification);
+  writer.write("render_scale", render_scale);
   writer.write("fancy_gfx", fancy_gfx);
   writer.write("max_viewport", max_viewport);
 

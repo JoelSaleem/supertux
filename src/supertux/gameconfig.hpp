@@ -78,6 +78,11 @@ public:
 
   float magnification;
 
+  /** Fraction of the window resolution the scene is rendered at (SDL
+      renderer only); 1.0 renders at full resolution. Default 0.25 on
+      Android, 1.0 elsewhere. */
+  float render_scale;
+
   bool use_fullscreen;
   VideoSystem::Enum video;
   int vsync;
